@@ -68,7 +68,7 @@ pipeline {
                         git config user.email "jenkins@localhost"
                         git add "$OVERLAY"
                         git diff --cached --quiet || git commit -m "chore(dev): deploy ${IMAGE_TAG} [skip ci]"
-                        git push "https://x-access-token:${GH_TOKEN}@github.com/henriquebatistapaz/poc-dependabot-test.git" HEAD:develop
+                        git -c credential.helper='!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f' push https://github.com/henriquebatistapaz/poc-dependabot-test.git HEAD:develop
                     '''
                 }
             }

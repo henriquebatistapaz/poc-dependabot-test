@@ -22,10 +22,28 @@ public final class App {
 
     public static HttpServer create(int port) throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
-        server.createContext("/health", exchange -> send(exchange, 200, "ok"));
+        server.createContext("/health", exchange -> {
+            if (!"GET".equals(exchange.getRequestMethod())) {
+                send(exchange, 405, "method not allowed");
+                return;
+            }
+            send(exchange, 200, "ok");
+        });
         server.createContext("/greet", exchange -> {
-            String query = exchange.getRequestURI().getRawQuery();
-            String name = queryParam(query, "name");
+            if (!"GET".equals(exchange.getRequestMethod())) {
+                send(exchange, 405, "method not allowed");
+                return;
+            }
+            String name;
+            try {
+                name = queryParam(exchange.getRequestURI().getRawQuery(), "name");
+            } catch (IllegalArgumentException invalidEncoding) {
+                send(exchange, 400, "bad request");
+                return;
+            }
+            if (name != null && name.length() > 100) {
+                name = name.substring(0, 100);
+            }
             send(exchange, 200, Greeter.greet(name));
         });
         return server;
@@ -47,7 +65,14 @@ public final class App {
     private static void send(com.sun.net.httpserver.HttpExchange exchange, int status, String body)
             throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().add("Content-Type", "text/plain; charset=utf-8");
+        var headers = exchange.getResponseHeaders();
+        headers.add("Content-Type", "text/plain; charset=utf-8");
+        headers.add("X-Content-Type-Options", "nosniff");
+        headers.add("X-Frame-Options", "DENY");
+        headers.add("Referrer-Policy", "no-referrer");
+        headers.add("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+        headers.add("Cache-Control", "no-store");
+        headers.add("X-Robots-Tag", "noindex, nofollow");
         exchange.sendResponseHeaders(status, bytes.length);
         try (OutputStream os = exchange.getResponseBody()) {
             os.write(bytes);
