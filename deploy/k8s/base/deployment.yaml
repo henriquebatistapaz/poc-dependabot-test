@@ -14,8 +14,11 @@ spec:
       labels:
         app.kubernetes.io/name: poc-dependabot-test
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: app
           image: poc-dependabot-test # replaced by kustomize image override

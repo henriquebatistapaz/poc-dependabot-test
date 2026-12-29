@@ -53,6 +53,21 @@ class AppTest {
         assertThat(App.queryParam(null, "name")).isNull();
     }
 
+    @Test
+    void securityHeadersPresentAndMethodAndEncodingChecked() throws Exception {
+        HttpResponse<String> r = get("/health");
+        assertThat(r.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
+        assertThat(r.headers().firstValue("X-Frame-Options")).contains("DENY");
+        assertThat(r.headers().firstValue("X-Robots-Tag")).contains("noindex, nofollow");
+        HttpResponse<String> post = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create(base + "/greet"))
+                        .POST(HttpRequest.BodyPublishers.ofString("x")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(post.statusCode()).isEqualTo(405);
+        assertThat(get("/greet?name=%ZZ").statusCode()).isEqualTo(400);
+        assertThat(get("/greet?name=" + "a".repeat(150)).body()).hasSizeLessThan(120);
+    }
+
     private HttpResponse<String> get(String path) throws Exception {
         return HttpClient.newHttpClient().send(
                 HttpRequest.newBuilder(URI.create(base + path)).build(),
