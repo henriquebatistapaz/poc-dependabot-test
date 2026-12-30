@@ -11,6 +11,11 @@ class GreeterTest {
     }
 
     @Test
+    void usesDefaultWhenNull() {
+        assertEquals("Olá, Mundo!", Greeter.greet(null));
+    }
+
+    @Test
     void usesDefaultWhenBlank() {
         assertEquals("Olá, Mundo!", Greeter.greet("  "));
     }
