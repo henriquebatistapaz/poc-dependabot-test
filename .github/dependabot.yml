@@ -40,3 +40,19 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # Docker: imagens-base do Dockerfile.
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message:
+      prefix: "build(deps)"
+      include: scope
+    cooldown:
+      default-days: 3
