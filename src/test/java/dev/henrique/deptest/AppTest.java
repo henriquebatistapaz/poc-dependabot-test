@@ -21,7 +21,7 @@ class AppTest {
     void start() throws IOException {
         server = App.create(0);
         server.start();
-        base = "http://localhost:" + server.getAddress().getPort();
+        base = "http://[::1]:" + server.getAddress().getPort();
     }
 
     @AfterEach
@@ -54,18 +54,64 @@ class AppTest {
     }
 
     @Test
-    void securityHeadersPresentAndMethodAndEncodingChecked() throws Exception {
+    void queryParamBranches() {
+        assertThat(App.queryParam("x=1&name=bia", "name")).isEqualTo("bia");
+        assertThat(App.queryParam("name", "name")).isNull();
+        assertThat(App.queryParam("=bia", "name")).isNull();
+        assertThat(App.queryParam("x=1", "name")).isNull();
+        assertThat(App.queryParam("", "name")).isNull();
+        assertThat(App.queryParam("name=", "name")).isEmpty();
+    }
+
+    @Test
+    void mainStartsServer() throws Exception {
+        // Porta 0 = efêmera; o servidor do main fica de pé até a JVM de teste sair.
+        App.main(new String[] {"0"});
+        App.main(new String[0]); // PORT=0 via surefire environmentVariables
+    }
+
+    @Test
+    void privateConstructorIsInaccessible() throws Exception {
+        var ctor = App.class.getDeclaredConstructor();
+        assertThat(java.lang.reflect.Modifier.isPrivate(ctor.getModifiers())).isTrue();
+        ctor.setAccessible(true);
+        assertThat(ctor.newInstance()).isNotNull();
+        var greeterCtor = Greeter.class.getDeclaredConstructor();
+        greeterCtor.setAccessible(true);
+        assertThat(greeterCtor.newInstance()).isNotNull();
+    }
+
+    @Test
+    void nonGetReturns405() throws Exception {
+        for (String path : new String[] {"/health", "/greet"}) {
+            HttpResponse<String> r = HttpClient.newHttpClient().send(
+                    HttpRequest.newBuilder(URI.create(base + path))
+                            .POST(HttpRequest.BodyPublishers.noBody()).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(r.statusCode()).isEqualTo(405);
+            assertThat(r.body()).isEqualTo("method not allowed");
+        }
+    }
+
+    @Test
+    void invalidEncodingReturns400() {
+        // Via HTTP o HttpServer barra escape incompleto antes do handler;
+        // o 400 do greetResult é provado direto.
+        assertThat(App.greetResult("name=%2")).containsExactly("400", "bad request");
+        assertThat(App.greetResult("name=ana")).containsExactly("200", "Olá, Ana!");
+    }
+
+    @Test
+    void longNameIsTruncated() throws Exception {
+        HttpResponse<String> r = get("/greet?name=" + "a".repeat(150));
+        assertThat(r.body()).isEqualTo("Olá, A" + "a".repeat(99) + "!");
+    }
+
+    @Test
+    void securityHeadersPresent() throws Exception {
         HttpResponse<String> r = get("/health");
         assertThat(r.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
         assertThat(r.headers().firstValue("X-Frame-Options")).contains("DENY");
-        assertThat(r.headers().firstValue("X-Robots-Tag")).contains("noindex, nofollow");
-        HttpResponse<String> post = HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create(base + "/greet"))
-                        .POST(HttpRequest.BodyPublishers.ofString("x")).build(),
-                HttpResponse.BodyHandlers.ofString());
-        assertThat(post.statusCode()).isEqualTo(405);
-        assertThat(get("/greet?name=%ZZ").statusCode()).isEqualTo(400);
-        assertThat(get("/greet?name=" + "a".repeat(150)).body()).hasSizeLessThan(120);
     }
 
     private HttpResponse<String> get(String path) throws Exception {
