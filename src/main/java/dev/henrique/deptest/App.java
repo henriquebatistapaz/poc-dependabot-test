@@ -14,10 +14,11 @@ public final class App {
     }
 
     public static void main(String[] args) throws IOException {
-        int port = Integer.parseInt(System.getenv().getOrDefault("PORT", "8080"));
+        int port = args.length > 0 ? Integer.parseInt(args[0])
+                : Integer.parseInt(System.getenv().getOrDefault("PORT", "8080"));
         HttpServer server = create(port);
         server.start();
-        System.out.println("listening on " + port);
+        System.out.println("listening on " + server.getAddress().getPort());
     }
 
     public static HttpServer create(int port) throws IOException {
@@ -34,19 +35,24 @@ public final class App {
                 send(exchange, 405, "method not allowed");
                 return;
             }
-            String name;
-            try {
-                name = queryParam(exchange.getRequestURI().getRawQuery(), "name");
-            } catch (IllegalArgumentException invalidEncoding) {
-                send(exchange, 400, "bad request");
-                return;
-            }
-            if (name != null && name.length() > 100) {
-                name = name.substring(0, 100);
-            }
-            send(exchange, 200, Greeter.greet(name));
+            String[] result = greetResult(exchange.getRequestURI().getRawQuery());
+            send(exchange, Integer.parseInt(result[0]), result[1]);
         });
         return server;
+    }
+
+    /** {status, corpo} do /greet; separado do handler para teste direto do 400. */
+    static String[] greetResult(String rawQuery) {
+        String name;
+        try {
+            name = queryParam(rawQuery, "name");
+        } catch (IllegalArgumentException invalidEncoding) {
+            return new String[] {"400", "bad request"};
+        }
+        if (name != null && name.length() > 100) {
+            name = name.substring(0, 100);
+        }
+        return new String[] {"200", Greeter.greet(name)};
     }
 
     static String queryParam(String rawQuery, String key) {
